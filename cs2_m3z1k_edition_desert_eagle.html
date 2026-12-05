@@ -1,0 +1,2430 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS2: M3Z1K EDITION – Типичный ММ</title>
+    <script>
+        (function () {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+            var s = document.createElement('script');
+            s.src = 'https://cdn.tailwindcss.com';
+            s.async = true;
+            s.onerror = function () {};
+            document.head.appendChild(s);
+        })();
+    </script>
+    <style>
+        * {
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0b0e14;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: #f8fafc;
+        }
+        .mono-font {
+            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        #gameCanvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            cursor: none;
+            touch-action: none;
+        }
+        .hud-glass {
+            background: rgba(15, 20, 30, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .custom-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 9999px;
+        }
+        @keyframes pulseFast {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.06); opacity: 0.85; }
+        }
+        .bomb-pulse {
+            animation: pulseFast 0.65s infinite;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+    <!-- Игровой холст -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Вспышка ослепления от флешки тиммейта -->
+    <div id="flashOverlay" class="pointer-events-none fixed inset-0 bg-white opacity-0 z-30 transition-opacity duration-75"></div>
+
+    <!-- Красная виньетка при получении урона -->
+    <div id="damageOverlay" class="pointer-events-none fixed inset-0 opacity-0 z-20 transition-opacity duration-150" style="box-shadow: inset 0 0 110px 45px rgba(239, 68, 68, 0.85);"></div>
+
+    <!-- Прицел AWP (оптический прицел на ПКМ) -->
+    <div id="awpScopeOverlay" class="pointer-events-none fixed inset-0 z-20 hidden">
+        <div class="w-full h-full relative flex items-center justify-center">
+            <div class="absolute inset-0" style="background: radial-gradient(circle at center, transparent 26vmin, rgba(0,0,0,0.96) 27vmin);"></div>
+            <div class="w-full h-[2px] bg-black/90"></div>
+            <div class="h-full w-[2px] bg-black/90 absolute"></div>
+            <div class="w-2.5 h-2.5 rounded-full bg-red-500 absolute shadow-[0_0_8px_#ef4444]"></div>
+        </div>
+    </div>
+
+    <!-- ВЕРХНИЙ HUD -->
+    <div id="topHud" class="pointer-events-none fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 hidden">
+        <!-- Левый блок: Раунд, Счёт, Команды -->
+        <div class="hud-glass rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-xl">
+            <div class="flex flex-col">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Раунд</span>
+                <span id="roundValue" class="mono-font text-base font-black text-amber-400">1 / 12</span>
+            </div>
+            <div class="h-7 w-[1px] bg-white/15"></div>
+            <div class="flex items-center gap-2.5 mono-font font-black text-base">
+                <span class="px-2 py-0.5 rounded-lg bg-sky-500/25 text-sky-300 border border-sky-400/30">CT <span id="ctScore">0</span></span>
+                <span class="text-slate-400">:</span>
+                <span class="px-2 py-0.5 rounded-lg bg-amber-500/25 text-amber-300 border border-amber-400/30">T <span id="tScore">0</span></span>
+            </div>
+            <div class="h-7 w-[1px] bg-white/15 hidden sm:block"></div>
+            <div class="hidden sm:flex flex-col">
+                <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Сторона</span>
+                <span id="sideBadge" class="px-2 py-0.5 rounded-lg text-[11px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-400/40">T • ТЕРРОРИСТЫ</span>
+            </div>
+        </div>
+
+        <!-- Центр: Таймер раунда / Бомба -->
+        <div class="hud-glass rounded-2xl px-4 py-2 flex flex-col items-center shadow-xl min-w-[140px]">
+            <span id="bombStatusBadge" class="text-[10px] font-black uppercase tracking-wider text-slate-300">Бой 3 на 3</span>
+            <span id="roundTimerText" class="mono-font text-lg font-black text-white">01:45</span>
+        </div>
+
+        <!-- Правый блок: Профиль и Киллфид -->
+        <div class="flex flex-col items-end gap-1.5">
+            <div class="hud-glass rounded-2xl px-3.5 py-2 flex items-center gap-3 shadow-xl pointer-events-auto">
+                <div class="flex flex-col text-right">
+                    <span id="hudPlayerName" class="text-xs font-black text-amber-300">M3Z1K</span>
+                    <span id="hudPlayerRank" class="text-[10px] font-bold text-slate-300">Silver I • 0 ELO</span>
+                </div>
+                <button id="openShopHudBtn" type="button" class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-300 text-xs font-black transition cursor-pointer">
+                    [B] Магазин
+                </button>
+            </div>
+            <div id="killFeed" class="flex flex-col items-end gap-1 max-w-[280px]"></div>
+        </div>
+    </div>
+
+    <!-- Баннер осмотра оружия [F] -->
+    <div id="inspectBanner" class="pointer-events-none fixed top-24 left-1/2 -translate-x-1/2 z-20 hidden">
+        <div class="hud-glass rounded-2xl px-4 py-2 border border-amber-400/40 text-center shadow-2xl">
+            <div id="inspectSkinTitle" class="text-xs font-black text-amber-300">AK-47 | Азимов</div>
+            <div id="inspectSkinWear" class="text-[11px] text-slate-300">Прямо с завода</div>
+        </div>
+    </div>
+
+    <!-- Баннер конца раунда / клатча -->
+    <div id="roundBanner" class="pointer-events-none fixed inset-0 z-25 flex items-center justify-center hidden">
+        <div class="hud-glass rounded-3xl px-8 py-6 border-2 border-amber-400/50 text-center shadow-2xl max-w-md mx-4">
+            <div id="roundBannerTitle" class="text-2xl sm:text-3xl font-black uppercase tracking-wide text-amber-300 mb-1">РАУНД ЗА НАМИ!</div>
+            <div id="roundBannerSub" class="text-sm font-bold text-slate-200">+ $3250 за победу в раунде</div>
+        </div>
+    </div>
+
+    <!-- НИЖНИЙ HUD -->
+    <div id="bottomHud" class="pointer-events-none fixed bottom-3 left-3 right-3 z-20 flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2.5 hidden">
+        <!-- Левый угол: Здоровье, Броня, Деньги и Чат -->
+        <div class="flex flex-col gap-2 max-w-sm">
+            <!-- Мини-чат команды -->
+            <div id="chatBox" class="hud-glass rounded-2xl p-2.5 max-h-28 overflow-y-auto custom-scroll text-xs space-y-1 shadow-lg"></div>
+
+            <!-- Статы игрока -->
+            <div class="hud-glass rounded-2xl px-4 py-2.5 flex items-center justify-between gap-4 shadow-xl">
+                <div class="flex items-center gap-3">
+                    <div>
+                        <div class="text-[10px] font-bold uppercase text-slate-400">HP</div>
+                        <div id="hpValue" class="mono-font text-2xl font-black text-emerald-400">100</div>
+                    </div>
+                    <div class="h-8 w-[1px] bg-white/15"></div>
+                    <div>
+                        <div class="text-[10px] font-bold uppercase text-slate-400">Броня</div>
+                        <div id="armorValue" class="mono-font text-xl font-black text-sky-400">0</div>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] font-bold uppercase text-slate-400">Баланс</div>
+                    <div id="moneyValue" class="mono-font text-2xl font-black text-emerald-300">$800</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Центр-низ: Слоты оружия (кликабельные для тач-управления) -->
+        <div class="pointer-events-auto grid grid-cols-5 gap-1.5 sm:min-w-[380px]">
+            <button id="slot1" type="button" class="px-2 py-1.5 rounded-xl border border-white/15 bg-black/65 text-white/85 flex flex-col justify-between transition text-left cursor-pointer">
+                <div class="flex items-center justify-between text-[10px] font-black mono-font">
+                    <span>[1]</span>
+                    <span>🔫</span>
+                </div>
+                <div id="slot1Title" class="text-[11px] font-extrabold truncate mt-0.5">AK-47</div>
+            </button>
+            <button id="slot2" type="button" class="px-2 py-1.5 rounded-xl border border-white/15 bg-black/65 text-white/85 flex flex-col justify-between transition text-left cursor-pointer">
+                <div class="flex items-center justify-between text-[10px] font-black mono-font">
+                    <span>[2]</span>
+                    <span>🎯</span>
+                </div>
+                <div class="text-[11px] font-extrabold truncate mt-0.5">AWP</div>
+            </button>
+            <button id="slot3" type="button" class="px-2 py-1.5 rounded-xl border border-white/15 bg-black/65 text-white/85 flex flex-col justify-between transition text-left cursor-pointer">
+                <div class="flex items-center justify-between text-[10px] font-black mono-font">
+                    <span>[3]</span>
+                    <span>🔪</span>
+                </div>
+                <div class="text-[11px] font-extrabold truncate mt-0.5">Керамбит</div>
+            </button>
+            <button id="slot4" type="button" class="px-2 py-1.5 rounded-xl border border-white/15 bg-black/65 text-white/85 flex flex-col justify-between transition text-left cursor-pointer">
+                <div class="flex items-center justify-between text-[10px] font-black mono-font">
+                    <span>[4]</span>
+                    <span>💠</span>
+                </div>
+                <div id="slot4Title" class="text-[11px] font-extrabold truncate mt-0.5">Пистолет</div>
+            </button>
+            <button id="slot5" type="button" class="px-2 py-1.5 rounded-xl border border-rose-400/40 bg-rose-950/50 text-rose-200 flex flex-col justify-between transition text-left cursor-pointer">
+                <div class="flex items-center justify-between text-[10px] font-black mono-font">
+                    <span>[5]</span>
+                    <span>💣</span>
+                </div>
+                <div id="slot5Title" class="text-[11px] font-extrabold truncate mt-0.5">C4</div>
+            </button>
+        </div>
+
+        <!-- Правый угол: Патроны и кнопки действий для телефона -->
+        <div class="flex flex-col items-end gap-2">
+            <div class="pointer-events-auto flex items-center gap-1.5 sm:hidden">
+                <button id="mobileReloadBtn" type="button" class="px-3 py-2 rounded-xl bg-slate-800/90 border border-white/20 text-xs font-black">[R] Перезарядка</button>
+                <button id="mobilePlantBtn" type="button" class="px-3 py-2 rounded-xl bg-rose-700/85 border border-rose-400/40 text-xs font-black">[E] Плент/Дефьюз</button>
+            </div>
+            <div class="hud-glass rounded-2xl px-4 py-2.5 flex items-center gap-3 shadow-xl">
+                <div class="text-right">
+                    <div id="weaponName" class="text-xs font-black text-amber-300">Glock-18</div>
+                    <div class="mono-font text-2xl font-black text-white">
+                        <span id="ammoClip">20</span>
+                        <span class="text-sm text-slate-400">/ <span id="ammoReserve">120</span></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- МАГАЗИН ЗАКУПА [B] -->
+    <div id="buyMenuModal" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+        <div class="hud-glass rounded-3xl max-w-xl w-full p-5 sm:p-6 border border-white/20 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <div>
+                    <h2 class="text-xl font-black text-white">Магазин снаряжения [B]</h2>
+                    <p class="text-xs text-slate-300">Закупайся перед раундом. Баланс: <span id="shopBalanceText" class="mono-font font-black text-emerald-400">$800</span></p>
+                </div>
+                <button id="closeShopBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-black cursor-pointer">Закрыть [ESC]</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                <!-- Основная винтовка (AK-47 / M4A1-S) -->
+                <button id="buyAKBtn" type="button" class="bg-black/60 hover:bg-white/10 border border-white/15 rounded-2xl p-3.5 text-left transition flex flex-col justify-between cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span id="shopRifleTitle" class="font-black text-base text-amber-300">1. AK-47 | Азимов</span>
+                        <span class="mono-font font-black text-emerald-400 text-sm">$2700</span>
+                    </div>
+                    <div id="shopRifleDesc" class="text-xs text-white/70 mb-2">Автомат для жёстких зажимов и ваншотов в голову.</div>
+                    <div id="statusAK" class="text-[11px] font-extrabold text-sky-300">Купить за $2700</div>
+                </button>
+
+                <!-- AWP -->
+                <button id="buyAWPBtn" type="button" class="bg-black/60 hover:bg-white/10 border border-white/15 rounded-2xl p-3.5 text-left transition flex flex-col justify-between cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-black text-base text-rose-400">2. AWP | История о драконе</span>
+                        <span class="mono-font font-black text-emerald-400 text-sm">$4750</span>
+                    </div>
+                    <div class="text-xs text-white/70 mb-2">Легендарная снайперка: ваншот в тело. Зум на ПКМ.</div>
+                    <div id="statusAWP" class="text-[11px] font-extrabold text-sky-300">Купить за $4750</div>
+                </button>
+
+                <!-- Броня + шлем -->
+                <button id="buyArmorBtn" type="button" class="bg-black/60 hover:bg-white/10 border border-white/15 rounded-2xl p-3.5 text-left transition flex flex-col justify-between cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-black text-base text-sky-300">3. Бронежилет + Шлем</span>
+                        <span class="mono-font font-black text-emerald-400 text-sm">$1000</span>
+                    </div>
+                    <div class="text-xs text-white/70 mb-2">Снижает входящий урон и спасает от хэдшотов.</div>
+                    <div id="statusArmor" class="text-[11px] font-extrabold text-sky-300">Купить за $1000</div>
+                </button>
+
+                <!-- Боекомплект и аптечка -->
+                <button id="buySupplyBtn" type="button" class="bg-black/60 hover:bg-white/10 border border-white/15 rounded-2xl p-3.5 text-left transition flex flex-col justify-between cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-black text-base text-emerald-300">Боекомплект + Аптечка</span>
+                        <span class="mono-font font-black text-emerald-400 text-sm">$650</span>
+                    </div>
+                    <div class="text-xs text-white/70 mb-2">Полный боекомплект на винтовку, AWP и пистолет + лечение.</div>
+                    <div id="statusSupply" class="text-[11px] font-extrabold text-sky-300">Купить за $650</div>
+                </button>
+
+                <!-- Desert Eagle | Пламя -->
+                <button id="buyDeagleBtn" type="button" class="sm:col-span-2 bg-black/60 hover:bg-white/10 border border-amber-400/35 rounded-2xl p-3.5 text-left transition flex flex-col justify-between cursor-pointer">
+                    <div class="flex items-center justify-between mb-1">
+                        <span class="font-black text-base text-amber-300">4. Desert Eagle | Пламя</span>
+                        <span class="mono-font font-black text-emerald-400 text-sm">$700</span>
+                    </div>
+                    <div class="text-xs text-white/70 mb-2">Мощный крупнокалиберный пистолет в слот [4]: повышенный урон в тело (62 HP) и ваншот в голову.</div>
+                    <div id="statusDeagle" class="text-[11px] font-extrabold text-sky-300">Купить за $700</div>
+                </button>
+            </div>
+
+            <div id="shopFeedback" class="min-h-[20px] text-xs font-bold text-amber-300 mb-2"></div>
+        </div>
+    </div>
+
+    <!-- ГЛАВНОЕ МЕНЮ / АВТОРИЗАЦИЯ / ВЫБОР СТОРОНЫ -->
+    <div id="mainMenuOverlay" class="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+        <div class="hud-glass rounded-3xl max-w-lg w-full p-6 sm:p-7 border border-white/15 shadow-2xl my-auto">
+            <div class="flex items-center justify-between mb-2">
+                <span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/30 text-[11px] font-black uppercase">Mirage • ММ 3 на 3</span>
+                <span id="cloudStatusBadge" class="text-[11px] font-bold text-sky-300">🌐 Проверка облака...</span>
+            </div>
+
+            <h1 class="text-2xl sm:text-3xl font-black tracking-tight text-white mb-1">CS2: M3Z1K EDITION</h1>
+            <p class="text-xs sm:text-sm text-slate-300 mb-4">Тащи катки с братанами, покупай Desert Eagle, AWP и AK-47, апни «Всемирную Элиту»!</p>
+
+            <!-- Блок аккаунта -->
+            <div class="bg-black/45 border border-white/10 rounded-2xl p-4 mb-4">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-black uppercase tracking-wider text-slate-300">Профиль бойца</span>
+                    <span id="profileRankBadge" class="text-xs font-black text-amber-300">Silver I • 0 ELO</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2.5">
+                    <div>
+                        <label for="nicknameInput" class="block text-[11px] font-bold text-slate-400 mb-1">Никнейм</label>
+                        <input id="nicknameInput" type="text" maxlength="18" value="M3Z1K" placeholder="Введи ник..." class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400">
+                    </div>
+                    <div>
+                        <label for="passwordInput" class="block text-[11px] font-bold text-slate-400 mb-1">Пароль аккаунта</label>
+                        <input id="passwordInput" type="password" maxlength="24" placeholder="Минимум 3 символа" class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-white/15 text-sm font-bold text-white focus:outline-none focus:border-amber-400">
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                    <button id="loginAccountBtn" type="button" class="flex-1 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-xs font-black text-white transition cursor-pointer">
+                        Войти / Создать профиль
+                    </button>
+                    <select id="savedAccountsSelect" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-white/15 text-xs font-bold text-slate-200 max-w-[165px]">
+                        <option value="">Аккаунты (0)</option>
+                    </select>
+                </div>
+                <div id="accountStatusMsg" class="text-[11px] font-bold text-emerald-300 min-h-[16px]">Готов к игре! Введи ник и пароль для сохранения звания.</div>
+            </div>
+
+            <!-- Выбор стороны (T или CT) -->
+            <div class="mb-5">
+                <div class="text-xs font-black uppercase tracking-wider text-slate-300 mb-2">Выбери сторону захода:</div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="chooseSideTBtn" type="button" class="p-3 rounded-2xl border-2 border-amber-400 bg-amber-500/20 text-left transition cursor-pointer">
+                        <div class="font-black text-sm text-amber-300">☣ ТЕРРОРИСТЫ (T)</div>
+                        <div class="text-[11px] text-slate-300 mt-0.5">AK-47 • Плент C4 на [E]</div>
+                    </button>
+                    <button id="chooseSideCTBtn" type="button" class="p-3 rounded-2xl border border-white/15 bg-black/45 hover:bg-white/10 text-left transition cursor-pointer">
+                        <div class="font-black text-sm text-sky-300">🛡 СПЕЦНАЗ (CT)</div>
+                        <div class="text-[11px] text-slate-300 mt-0.5">M4A1-S • Дефьюз C4 на [E]</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Кнопка старта -->
+            <button id="startGameBtn" type="button" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-base uppercase tracking-wider shadow-lg shadow-amber-500/25 transition cursor-pointer">
+                Ворваться в ММ (3 на 3)
+            </button>
+
+            <div class="mt-4 pt-3 border-t border-white/10 text-[11px] text-slate-400 flex flex-wrap justify-between gap-2">
+                <span><b class="text-slate-200">ЛКМ / Тап:</b> Огонь</span>
+                <span><b class="text-slate-200">ПКМ:</b> Зум AWP</span>
+                <span><b class="text-slate-200">[1-5]:</b> Оружие</span>
+                <span><b class="text-slate-200">[B]:</b> Магазин</span>
+                <span><b class="text-slate-200">[R]:</b> Перезарядка</span>
+                <span><b class="text-slate-200">[E]:</b> Плент/Дефьюз</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ЭКРАН ИТОГОВ МАТЧА -->
+    <div id="matchEndOverlay" class="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 hidden">
+        <div class="hud-glass rounded-3xl max-w-md w-full p-6 border border-white/20 text-center shadow-2xl">
+            <div id="matchResultBadge" class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-xs font-black uppercase mb-2">ПОБЕДА В МАТЧЕ</div>
+            <h2 id="matchFinalScore" class="mono-font text-4xl font-black text-white mb-2">7 : 4</h2>
+            <p id="matchStatsSummary" class="text-xs text-slate-300 mb-4">Фраги: 12 • Хэдшоты: 5 • ELO: +35</p>
+            <div id="matchNewRankText" class="text-sm font-black text-amber-300 mb-5">Текущее звание: Silver II</div>
+            <button id="playAgainBtn" type="button" class="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm uppercase tracking-wider transition cursor-pointer">
+                Следующая катка
+            </button>
+        </div>
+    </div>
+
+    <script>
+    (function () {
+        // =========================================================================
+        // 1. ЗВУКОВОЙ ДВИЖОК (Web Audio API без внешних файлов)
+        // =========================================================================
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+            }
+            ensureContext() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+                return this.ctx;
+            }
+            playRifleShot() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const bufferSize = Math.floor(c.sampleRate * 0.14);
+                const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.8);
+                }
+                const noise = c.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = c.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(1250, now);
+
+                const gain = c.createGain();
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.004, now + 0.14);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(c.destination);
+                noise.start(now);
+            }
+            playPistolShot() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(420, now);
+                osc.frequency.exponentialRampToValueAtTime(95, now + 0.08);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.004, now + 0.085);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.09);
+            }
+            playDeagleShot() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+
+                const bufferSize = Math.floor(c.sampleRate * 0.22);
+                const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.35);
+                }
+                const noise = c.createBufferSource();
+                noise.buffer = buffer;
+
+                const filter = c.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.setValueAtTime(980, now);
+                filter.Q.setValueAtTime(0.75, now);
+
+                const gain = c.createGain();
+                gain.gain.setValueAtTime(0.32, now);
+                gain.gain.exponentialRampToValueAtTime(0.005, now + 0.22);
+
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(c.destination);
+                noise.start(now);
+
+                const boom = c.createOscillator();
+                const boomGain = c.createGain();
+                boom.type = 'sawtooth';
+                boom.frequency.setValueAtTime(210, now);
+                boom.frequency.exponentialRampToValueAtTime(46, now + 0.19);
+                boomGain.gain.setValueAtTime(0.28, now);
+                boomGain.gain.exponentialRampToValueAtTime(0.005, now + 0.2);
+                boom.connect(boomGain);
+                boomGain.connect(c.destination);
+                boom.start(now);
+                boom.stop(now + 0.21);
+            }
+            playAWPShot() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const bufferSize = Math.floor(c.sampleRate * 0.42);
+                const buffer = c.createBuffer(1, bufferSize, c.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.15);
+                }
+                const noise = c.createBufferSource();
+                noise.buffer = buffer;
+                const gain = c.createGain();
+                gain.gain.setValueAtTime(0.42, now);
+                gain.gain.exponentialRampToValueAtTime(0.003, now + 0.42);
+                noise.connect(gain);
+                gain.connect(c.destination);
+                noise.start(now);
+
+                const sub = c.createOscillator();
+                const subGain = c.createGain();
+                sub.type = 'sine';
+                sub.frequency.setValueAtTime(140, now);
+                sub.frequency.exponentialRampToValueAtTime(34, now + 0.35);
+                subGain.gain.setValueAtTime(0.38, now);
+                subGain.gain.exponentialRampToValueAtTime(0.003, now + 0.36);
+                sub.connect(subGain);
+                subGain.connect(c.destination);
+                sub.start(now);
+                sub.stop(now + 0.37);
+            }
+            playKnifeSlash() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(750, now);
+                osc.frequency.exponentialRampToValueAtTime(220, now + 0.09);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.003, now + 0.095);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            }
+            playHeadshotDing() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1680, now);
+                osc.frequency.exponentialRampToValueAtTime(2350, now + 0.11);
+                gain.gain.setValueAtTime(0.22, now);
+                gain.gain.exponentialRampToValueAtTime(0.003, now + 0.12);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.13);
+            }
+            playReload() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(280, now);
+                osc.frequency.setValueAtTime(440, now + 0.07);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.003, now + 0.14);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.15);
+            }
+            playDryFire() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(900, now);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.003, now + 0.035);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.04);
+            }
+            playBombBeep(pitch = 1100) {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(pitch, now);
+                gain.gain.setValueAtTime(0.14, now);
+                gain.gain.exponentialRampToValueAtTime(0.002, now + 0.08);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 0.085);
+            }
+            playFlashbang() {
+                const c = this.ensureContext();
+                if (!c) return;
+                const now = c.currentTime;
+                const osc = c.createOscillator();
+                const gain = c.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(2950, now);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+                osc.connect(gain);
+                gain.connect(c.destination);
+                osc.start(now);
+                osc.stop(now + 1.25);
+            }
+        }
+        const sfx = new SoundEngine();
+
+        // =========================================================================
+        // 2. СИСТЕМА ЗВАНИЙ И ОБЛАЧНЫХ АККАУНТОВ (GitHub Pages / Netlify / Local)
+        // =========================================================================
+        const RANKS = [
+            { name: "Silver I", minElo: 0 },
+            { name: "Silver Elite", minElo: 100 },
+            { name: "Gold Nova II", minElo: 220 },
+            { name: "Master Guardian", minElo: 360 },
+            { name: "Legendary Eagle", minElo: 520 },
+            { name: "Supreme Master", minElo: 700 },
+            { name: "Всемирная Элита (Global)", minElo: 900 }
+        ];
+
+        function getRankByElo(elo) {
+            let current = RANKS[0];
+            for (const r of RANKS) {
+                if (elo >= r.minElo) current = r;
+            }
+            return current.name;
+        }
+
+        const LOCAL_STORAGE_KEY = 'cs2_m3z1k_accounts_v2';
+        const CLOUD_KV_URL = 'https://kvdb.io/A2x9kLmPqR7vTz8wN4bC1d/cs2_m3z1k_global_profiles_v1';
+        let cloudOnline = false;
+
+        function loadLocalAccounts() {
+            try {
+                const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+                return raw ? JSON.parse(raw) : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveLocalAccounts(map) {
+            try {
+                localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(map));
+            } catch (e) {}
+        }
+
+        async function fetchCloudAccounts() {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                cloudOnline = false;
+                return null;
+            }
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 3200);
+                const res = await fetch(CLOUD_KV_URL, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (res.status === 404) {
+                    cloudOnline = true;
+                    return {};
+                }
+                if (!res.ok) {
+                    cloudOnline = false;
+                    return null;
+                }
+                const data = await res.json();
+                cloudOnline = true;
+                return (data && typeof data === 'object') ? data : {};
+            } catch (e) {
+                cloudOnline = false;
+                return null;
+            }
+        }
+
+        async function pushCloudAccounts(mergedMap) {
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+            try {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 3200);
+                const res = await fetch(CLOUD_KV_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(mergedMap),
+                    signal: controller.signal
+                });
+                clearTimeout(timer);
+                if (res.ok) {
+                    cloudOnline = true;
+                    return true;
+                }
+                return false;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function syncAccountsStore() {
+            const localMap = loadLocalAccounts();
+            const cloudMap = await fetchCloudAccounts();
+            const badge = document.getElementById('cloudStatusBadge');
+            if (cloudMap) {
+                const merged = { ...cloudMap, ...localMap };
+                for (const key of Object.keys(cloudMap)) {
+                    if (!localMap[key] || (cloudMap[key].updatedAt || 0) >= (localMap[key].updatedAt || 0)) {
+                        merged[key] = cloudMap[key];
+                    }
+                }
+                saveLocalAccounts(merged);
+                if (badge) {
+                    badge.textContent = '🌐 Облако подключено';
+                    badge.className = 'text-[11px] font-bold text-emerald-400';
+                }
+                return merged;
+            } else {
+                if (badge) {
+                    badge.textContent = '💾 Локальный режим';
+                    badge.className = 'text-[11px] font-bold text-amber-300';
+                }
+                return localMap;
+            }
+        }
+
+        // =========================================================================
+        // 3. КОНФИГ ОРУЖИЯ И СОСТОЯНИЕ ИГРЫ
+        // =========================================================================
+        const TOTAL_ROUNDS = 12;
+        const ROUNDS_TO_WIN = 7;
+
+        const WEAPONS = {
+            1: {
+                id: 1,
+                name: "AK-47",
+                skin: "AK-47 | Азимов",
+                wear: "Прямо с завода",
+                price: 2700,
+                clipSize: 30,
+                reserveMax: 90,
+                fireRate: 115,
+                reloadTime: 1350,
+                damage: 42,
+                headshotMult: 3.5,
+                recoilKick: 14,
+                auto: true
+            },
+            2: {
+                id: 2,
+                name: "AWP",
+                skin: "AWP | История о драконе",
+                wear: "Прямо с завода",
+                price: 4750,
+                clipSize: 5,
+                reserveMax: 30,
+                fireRate: 1100,
+                reloadTime: 1750,
+                damage: 135,
+                headshotMult: 4.0,
+                recoilKick: 28,
+                auto: false
+            },
+            3: {
+                id: 3,
+                name: "Керамбит",
+                skin: "★ Керамбит | Градиент",
+                wear: "Прямо с завода",
+                price: 0,
+                clipSize: 1,
+                reserveMax: 1,
+                fireRate: 360,
+                reloadTime: 0,
+                damage: 78,
+                headshotMult: 2.0,
+                recoilKick: 6,
+                auto: false
+            },
+            4: {
+                id: 4,
+                name: "Glock-18",
+                skin: "Glock-18 | Водяной",
+                wear: "Немного поношенное",
+                price: 0,
+                clipSize: 20,
+                reserveMax: 120,
+                fireRate: 165,
+                reloadTime: 1100,
+                damage: 28,
+                headshotMult: 3.1,
+                recoilKick: 8,
+                auto: false
+            },
+            5: {
+                id: 5,
+                name: "Взрывчатка C4",
+                skin: "C4 | Пакет на плэнт A",
+                wear: "Стандарт",
+                price: 0,
+                clipSize: 1,
+                reserveMax: 1,
+                fireRate: 500,
+                reloadTime: 0,
+                damage: 0,
+                headshotMult: 1,
+                recoilKick: 0,
+                auto: false
+            }
+        };
+
+        const state = {
+            playerName: "M3Z1K",
+            playerElo: 0,
+            playerSide: "T",
+            running: false,
+            gameOver: false,
+            buyMenuOpen: false,
+            round: 1,
+            ctScore: 0,
+            tScore: 0,
+            roundTimer: 105,
+            roundTransition: false,
+            roundTransitionTimer: 0,
+            hp: 100,
+            armor: 0,
+            money: 800,
+            kills: 0,
+            headshots: 0,
+            ownedWeapons: { 1: false, 2: false, 3: true, 4: true, 5: true },
+            hasDeagle: false,
+            weaponId: 4,
+            ammo: {
+                1: { clip: 30, reserve: 90 },
+                2: { clip: 5, reserve: 30 },
+                3: { clip: 1, reserve: 1 },
+                4: { clip: 20, reserve: 120 },
+                5: { clip: 1, reserve: 1 }
+            },
+            lastShotTime: 0,
+            reloading: false,
+            reloadStart: 0,
+            scoped: false,
+            inspecting: false,
+            inspectStart: 0,
+            mouseX: window.innerWidth / 2,
+            mouseY: window.innerHeight / 2,
+            mouseDown: false,
+            recoilOffsetY: 0,
+            muzzleFlash: 0,
+            screenShake: 0,
+            flashBlindness: 0,
+            damageFlash: 0,
+            bombPlanted: false,
+            bombTimer: 35,
+            bombBeepAccum: 0,
+            plantProgress: 0,
+            plantingActive: false,
+            enemies: [],
+            allies: [],
+            enemiesToSpawnInRound: 3,
+            spawnTimer: 0,
+            tracers: [],
+            casings: [],
+            floatingTexts: [],
+            clutchResolvedForRound: false
+        };
+
+        // =========================================================================
+        // 4. DOM ЭЛЕМЕНТЫ
+        // =========================================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const el = {
+            topHud: document.getElementById('topHud'),
+            bottomHud: document.getElementById('bottomHud'),
+            mainMenuOverlay: document.getElementById('mainMenuOverlay'),
+            buyMenuModal: document.getElementById('buyMenuModal'),
+            matchEndOverlay: document.getElementById('matchEndOverlay'),
+            flashOverlay: document.getElementById('flashOverlay'),
+            damageOverlay: document.getElementById('damageOverlay'),
+            awpScopeOverlay: document.getElementById('awpScopeOverlay'),
+            inspectBanner: document.getElementById('inspectBanner'),
+            inspectSkinTitle: document.getElementById('inspectSkinTitle'),
+            inspectSkinWear: document.getElementById('inspectSkinWear'),
+            roundBanner: document.getElementById('roundBanner'),
+            roundBannerTitle: document.getElementById('roundBannerTitle'),
+            roundBannerSub: document.getElementById('roundBannerSub'),
+            roundValue: document.getElementById('roundValue'),
+            ctScore: document.getElementById('ctScore'),
+            tScore: document.getElementById('tScore'),
+            bombStatusBadge: document.getElementById('bombStatusBadge'),
+            roundTimerText: document.getElementById('roundTimerText'),
+            hudPlayerName: document.getElementById('hudPlayerName'),
+            hudPlayerRank: document.getElementById('hudPlayerRank'),
+            killFeed: document.getElementById('killFeed'),
+            chatBox: document.getElementById('chatBox'),
+            hpValue: document.getElementById('hpValue'),
+            armorValue: document.getElementById('armorValue'),
+            moneyValue: document.getElementById('moneyValue'),
+            weaponName: document.getElementById('weaponName'),
+            ammoClip: document.getElementById('ammoClip'),
+            ammoReserve: document.getElementById('ammoReserve'),
+            shopBalanceText: document.getElementById('shopBalanceText'),
+            shopFeedback: document.getElementById('shopFeedback'),
+            statusAK: document.getElementById('statusAK'),
+            statusAWP: document.getElementById('statusAWP'),
+            statusArmor: document.getElementById('statusArmor'),
+            statusSupply: document.getElementById('statusSupply'),
+            statusDeagle: document.getElementById('statusDeagle'),
+            buyAKBtn: document.getElementById('buyAKBtn'),
+            buyAWPBtn: document.getElementById('buyAWPBtn'),
+            buyArmorBtn: document.getElementById('buyArmorBtn'),
+            buySupplyBtn: document.getElementById('buySupplyBtn'),
+            buyDeagleBtn: document.getElementById('buyDeagleBtn'),
+            nicknameInput: document.getElementById('nicknameInput'),
+            passwordInput: document.getElementById('passwordInput'),
+            loginAccountBtn: document.getElementById('loginAccountBtn'),
+            savedAccountsSelect: document.getElementById('savedAccountsSelect'),
+            accountStatusMsg: document.getElementById('accountStatusMsg'),
+            profileRankBadge: document.getElementById('profileRankBadge'),
+            chooseSideTBtn: document.getElementById('chooseSideTBtn'),
+            chooseSideCTBtn: document.getElementById('chooseSideCTBtn'),
+            startGameBtn: document.getElementById('startGameBtn'),
+            playAgainBtn: document.getElementById('playAgainBtn'),
+            openShopHudBtn: document.getElementById('openShopHudBtn'),
+            closeShopBtn: document.getElementById('closeShopBtn'),
+            mobileReloadBtn: document.getElementById('mobileReloadBtn'),
+            mobilePlantBtn: document.getElementById('mobilePlantBtn')
+        };
+
+        // =========================================================================
+        // 5. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ОРУЖИЯ И ИНТЕРФЕЙСА
+        // =========================================================================
+        function getPrimaryRifle() {
+            if (state.playerSide === "CT") {
+                return {
+                    ...WEAPONS[1],
+                    name: "M4A1-S",
+                    skin: "M4A1-S | Поток информации",
+                    wear: "Прямо с завода • С глушителем",
+                    price: 2700,
+                    clipSize: 25,
+                    reserveMax: 75,
+                    fireRate: 105,
+                    damage: 39,
+                    recoilKick: 10
+                };
+            }
+            return WEAPONS[1];
+        }
+
+        function getSecondaryPistol() {
+            if (state.hasDeagle) {
+                return {
+                    ...WEAPONS[4],
+                    name: "Desert Eagle",
+                    skin: "Desert Eagle | Пламя",
+                    wear: "Прямо с завода • Повышенный урон",
+                    price: 700,
+                    clipSize: 7,
+                    reserveMax: 35,
+                    fireRate: 280,
+                    reloadTime: 1200,
+                    damage: 62,
+                    headshotMult: 3.6,
+                    recoilKick: 17
+                };
+            }
+            if (state.playerSide === "CT") {
+                return {
+                    ...WEAPONS[4],
+                    name: "USP-S",
+                    skin: "USP-S | Извилины",
+                    wear: "Прямо с завода",
+                    clipSize: 12,
+                    reserveMax: 48,
+                    damage: 31
+                };
+            }
+            return WEAPONS[4];
+        }
+
+        function syncSideUI() {
+            const rifle = getPrimaryRifle();
+            const sideBadge = document.getElementById('sideBadge');
+            const slot1Title = document.getElementById('slot1Title');
+            const slot4Title = document.getElementById('slot4Title');
+            const slot5Title = document.getElementById('slot5Title');
+            const shopRifleTitle = document.getElementById('shopRifleTitle');
+            const shopRifleDesc = document.getElementById('shopRifleDesc');
+
+            if (sideBadge) {
+                if (state.playerSide === "CT") {
+                    sideBadge.textContent = "CT • СПЕЦНАЗ";
+                    sideBadge.className = "px-2 py-0.5 rounded-lg text-[11px] font-black uppercase bg-sky-500/20 text-sky-300 border border-sky-400/40";
+                } else {
+                    sideBadge.textContent = "T • ТЕРРОРИСТЫ";
+                    sideBadge.className = "px-2 py-0.5 rounded-lg text-[11px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-400/40";
+                }
+            }
+            if (slot1Title) slot1Title.textContent = rifle.name;
+            if (slot4Title) slot4Title.textContent = state.hasDeagle ? "Deagle" : (state.playerSide === "CT" ? "USP-S" : "Glock-18");
+            if (slot5Title) slot5Title.textContent = state.playerSide === "CT" ? "Сапёр" : "C4";
+            if (shopRifleTitle) shopRifleTitle.textContent = `1. ${rifle.skin}`;
+            if (shopRifleDesc) {
+                shopRifleDesc.textContent = state.playerSide === "CT"
+                    ? "Бесшумная точная винтовка спецназа с минимальной отдачей."
+                    : "Автомат для жёстких зажимов и ваншотов в голову.";
+            }
+        }
+
+        function pushChat(author, text, colorClass = "text-slate-200") {
+            const row = document.createElement('div');
+            row.innerHTML = `<span class="font-black text-amber-300">${author}:</span> <span class="${colorClass}">${text}</span>`;
+            el.chatBox.appendChild(row);
+            while (el.chatBox.children.length > 18) {
+                el.chatBox.removeChild(el.chatBox.firstChild);
+            }
+            el.chatBox.scrollTop = el.chatBox.scrollHeight;
+        }
+
+        function pushKillFeed(killer, victim, weaponLabel, isHeadshot = false) {
+            const item = document.createElement('div');
+            item.className = "hud-glass px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1.5 shadow border border-white/15";
+            item.innerHTML = `
+                <span class="text-amber-300">${killer}</span>
+                <span class="text-slate-400">[${weaponLabel}${isHeadshot ? ' 🎯' : ''}]</span>
+                <span class="text-rose-300">${victim}</span>
+            `;
+            el.killFeed.appendChild(item);
+            setTimeout(() => {
+                if (item.parentNode) item.parentNode.removeChild(item);
+            }, 4200);
+        }
+
+        function addFloatingText(x, y, text, color = "#facc15") {
+            state.floatingTexts.push({ x, y, text, color, life: 1.0 });
+        }
+
+        function updateHUD() {
+            const rifle = getPrimaryRifle();
+            const pistol = getSecondaryPistol();
+            const w = state.weaponId === 1 ? rifle : (state.weaponId === 4 ? pistol : WEAPONS[state.weaponId]);
+            const a = state.ammo[state.weaponId];
+
+            el.roundValue.textContent = `${state.round} / ${TOTAL_ROUNDS}`;
+            el.ctScore.textContent = state.ctScore;
+            el.tScore.textContent = state.tScore;
+
+            el.hpValue.textContent = Math.max(0, Math.ceil(state.hp));
+            el.hpValue.className = `mono-font text-2xl font-black ${state.hp > 40 ? 'text-emerald-400' : 'text-rose-500'}`;
+            el.armorValue.textContent = Math.max(0, Math.ceil(state.armor));
+            el.moneyValue.textContent = `$${state.money}`;
+
+            el.hudPlayerName.textContent = state.playerName;
+            el.hudPlayerRank.textContent = `${getRankByElo(state.playerElo)} • ${state.playerElo} ELO`;
+
+            if (w && a) {
+                el.weaponName.textContent = w.skin;
+                if (w.id === 3 || w.id === 5) {
+                    el.ammoClip.textContent = "∞";
+                    el.ammoReserve.textContent = "∞";
+                } else {
+                    el.ammoClip.textContent = state.reloading ? "..." : a.clip;
+                    el.ammoReserve.textContent = a.reserve;
+                }
+            }
+
+            [1, 2, 3, 4, 5].forEach(slotNum => {
+                const slotEl = document.getElementById(`slot${slotNum}`);
+                if (!slotEl) return;
+                const active = state.weaponId === slotNum;
+                const available = state.ownedWeapons[slotNum];
+                slotEl.style.opacity = available ? "1" : "0.45";
+                if (active) {
+                    slotEl.classList.add('ring-2', 'ring-amber-400', 'bg-amber-500/25');
+                } else {
+                    slotEl.classList.remove('ring-2', 'ring-amber-400', 'bg-amber-500/25');
+                }
+            });
+
+            if (state.bombPlanted) {
+                el.bombStatusBadge.textContent = "💣 C4 УСТАНОВЛЕНА!";
+                el.bombStatusBadge.className = "text-[10px] font-black uppercase tracking-wider text-rose-400 bomb-pulse";
+                el.roundTimerText.textContent = `00:${String(Math.max(0, Math.ceil(state.bombTimer))).padStart(2, '0')}`;
+                el.roundTimerText.className = "mono-font text-lg font-black text-rose-400";
+            } else {
+                el.bombStatusBadge.textContent = "Бой 3 на 3";
+                el.bombStatusBadge.className = "text-[10px] font-black uppercase tracking-wider text-slate-300";
+                const mins = Math.floor(Math.max(0, state.roundTimer) / 60);
+                const secs = Math.floor(Math.max(0, state.roundTimer) % 60);
+                el.roundTimerText.textContent = `0${mins}:${String(secs).padStart(2, '0')}`;
+                el.roundTimerText.className = "mono-font text-lg font-black text-white";
+            }
+
+            updateShopUI();
+        }
+
+        function updateShopUI() {
+            el.shopBalanceText.textContent = `$${state.money}`;
+
+            if (state.ownedWeapons[1]) {
+                el.statusAK.textContent = 'Куплено (нажми чтобы взять в руки)';
+                el.statusAK.className = 'text-[11px] font-extrabold text-emerald-400';
+            } else if (state.money >= 2700) {
+                el.statusAK.textContent = 'Купить за $2700';
+                el.statusAK.className = 'text-[11px] font-extrabold text-sky-300';
+            } else {
+                el.statusAK.textContent = `Не хватает $${2700 - state.money}`;
+                el.statusAK.className = 'text-[11px] font-extrabold text-rose-400';
+            }
+
+            if (state.ownedWeapons[2]) {
+                el.statusAWP.textContent = 'Куплено (нажми чтобы взять в руки)';
+                el.statusAWP.className = 'text-[11px] font-extrabold text-emerald-400';
+            } else if (state.money >= 4750) {
+                el.statusAWP.textContent = 'Купить за $4750';
+                el.statusAWP.className = 'text-[11px] font-extrabold text-sky-300';
+            } else {
+                el.statusAWP.textContent = `Не хватает $${4750 - state.money}`;
+                el.statusAWP.className = 'text-[11px] font-extrabold text-rose-400';
+            }
+
+            if (state.armor >= 100) {
+                el.statusArmor.textContent = 'Броня максимальная (100)';
+                el.statusArmor.className = 'text-[11px] font-extrabold text-emerald-400';
+            } else if (state.money >= 1000) {
+                el.statusArmor.textContent = 'Купить за $1000';
+                el.statusArmor.className = 'text-[11px] font-extrabold text-sky-300';
+            } else {
+                el.statusArmor.textContent = `Не хватает $${1000 - state.money}`;
+                el.statusArmor.className = 'text-[11px] font-extrabold text-rose-400';
+            }
+
+            if (state.money >= 650) {
+                el.statusSupply.textContent = 'Купить за $650';
+                el.statusSupply.className = 'text-[11px] font-extrabold text-sky-300';
+            } else {
+                el.statusSupply.textContent = `Не хватает $${650 - state.money}`;
+                el.statusSupply.className = 'text-[11px] font-extrabold text-rose-400';
+            }
+
+            if (el.statusDeagle) {
+                if (state.hasDeagle) {
+                    el.statusDeagle.textContent = 'В инвентаре (нажми чтобы взять Desert Eagle)';
+                    el.statusDeagle.className = 'text-[11px] font-extrabold text-emerald-400';
+                } else if (state.money >= 700) {
+                    el.statusDeagle.textContent = 'Купить за $700';
+                    el.statusDeagle.className = 'text-[11px] font-extrabold text-sky-300';
+                } else {
+                    el.statusDeagle.textContent = `Не хватает $${700 - state.money}`;
+                    el.statusDeagle.className = 'text-[11px] font-extrabold text-rose-400';
+                }
+            }
+        }
+
+        function showShopFeedback(msg, ok = true) {
+            el.shopFeedback.textContent = msg;
+            el.shopFeedback.className = `min-h-[20px] text-xs font-bold mb-2 ${ok ? 'text-emerald-300' : 'text-rose-400'}`;
+        }
+
+        // =========================================================================
+        // 6. БОТЫ, СОЮЗНИКИ, СПАВН И КЛАТЧ 50 НА 50
+        // =========================================================================
+        const ENEMY_NAMES_CT = ["Global_Батя", "Сильвер_99", "КиберКотлета"];
+        const ENEMY_NAMES_T = ["Раш_Б_Без_Остановки", "АВП_На_Миду", "Читер_Из_7Б"];
+        const ALLY_NAMES = ["САНЁК_БРАТ", "Димон_Флешка"];
+
+        function spawnAlliesForRound() {
+            const w = canvas.width;
+            const h = canvas.height;
+            state.allies = [
+                {
+                    name: ALLY_NAMES[0],
+                    x: w * 0.22,
+                    y: h * 0.56,
+                    hp: 100,
+                    alive: true,
+                    dir: 1,
+                    shootCooldown: 1.4
+                },
+                {
+                    name: ALLY_NAMES[1],
+                    x: w * 0.78,
+                    y: h * 0.58,
+                    hp: 100,
+                    alive: true,
+                    dir: -1,
+                    shootCooldown: 1.8
+                }
+            ];
+        }
+
+        function spawnEnemy() {
+            if (state.enemiesToSpawnInRound <= 0) return;
+            state.enemiesToSpawnInRound--;
+            const w = canvas.width;
+            const h = canvas.height;
+            const idx = 2 - state.enemiesToSpawnInRound;
+            const names = state.playerSide === "T" ? ENEMY_NAMES_CT : ENEMY_NAMES_T;
+            const spawnX = w * (0.24 + Math.random() * 0.52);
+            const groundY = h * 0.55;
+
+            state.enemies.push({
+                id: Math.random().toString(36).slice(2),
+                name: names[idx % names.length],
+                x: spawnX,
+                y: groundY,
+                targetX: w * (0.2 + Math.random() * 0.6),
+                hp: 105,
+                maxHp: 105,
+                speed: 78 + Math.random() * 28,
+                attackTimer: 1.15 + Math.random() * 0.75,
+                hitFlash: 0,
+                peeking: true
+            });
+        }
+
+        function resolveAllyClutch5050() {
+            if (state.clutchResolvedForRound) return;
+            state.clutchResolvedForRound = true;
+            const aliveAllies = state.allies.filter(a => a.alive);
+            if (aliveAllies.length === 0) {
+                endRound(state.playerSide === "T" ? "CT" : "T", "Вся наша команда уничтожена!");
+                return;
+            }
+
+            const hero = aliveAllies[0];
+            const clutchWin = Math.random() < 0.5; // Шанс ровно 50 на 50
+
+            if (clutchWin) {
+                // Союзник затащил клатч!
+                for (const enemy of state.enemies) {
+                    if (enemy.hp > 0) {
+                        enemy.hp = 0;
+                        pushKillFeed(hero.name, enemy.name, "AK-47", true);
+                    }
+                }
+                state.enemiesToSpawnInRound = 0;
+                pushChat(hero.name, "СПОКОЙНО БРАТ, Я ЗАТАЩИЛ КЛАТЧ 1 В 2!", "text-emerald-300 font-black");
+                endRound(state.playerSide, `${hero.name} затащил клатч (50/50)!`);
+            } else {
+                // Не хватило чуть-чуть
+                for (const a of aliveAllies) a.alive = false;
+                const killerName = (state.enemies[0] && state.enemies[0].name) || "Противник";
+                pushKillFeed(killerName, hero.name, "M4A1-S", false);
+                pushChat(hero.name, "Блин, 14 HP оставил, не дожал...", "text-rose-300");
+                endRound(state.playerSide === "T" ? "CT" : "T", `${hero.name} не вытянул клатч!`);
+            }
+        }
+
+        // =========================================================================
+        // 7. УПРАВЛЕНИЕ ОРУЖИЕМ, СТРЕЛЬБА, ПОКУПКА
+        // =========================================================================
+        function switchWeapon(slotId) {
+            if (!state.ownedWeapons[slotId]) {
+                pushChat("СИСТЕМА", "Это оружие ещё не куплено! Нажми [B].", "text-rose-300");
+                sfx.playDryFire();
+                return;
+            }
+            if (state.weaponId === slotId) return;
+            state.weaponId = slotId;
+            state.reloading = false;
+            state.inspecting = false;
+            el.inspectBanner.classList.add('hidden');
+            if (slotId !== 2) {
+                state.scoped = false;
+                el.awpScopeOverlay.classList.add('hidden');
+            }
+            updateHUD();
+        }
+
+        function startReload() {
+            if (!state.running || state.gameOver || state.reloading || state.buyMenuOpen || state.roundTransition) return;
+            if (state.weaponId === 3 || state.weaponId === 5) return;
+            const w = state.weaponId === 1 ? getPrimaryRifle() : (state.weaponId === 4 ? getSecondaryPistol() : WEAPONS[state.weaponId]);
+            const a = state.ammo[state.weaponId];
+            if (!w || !a || a.clip >= w.clipSize || a.reserve <= 0) return;
+
+            state.reloading = true;
+            state.reloadStart = performance.now();
+            state.scoped = false;
+            el.awpScopeOverlay.classList.add('hidden');
+            sfx.playReload();
+            updateHUD();
+        }
+
+        function inspectWeapon() {
+            if (!state.running || state.gameOver || state.buyMenuOpen) return;
+            state.inspecting = !state.inspecting;
+            state.inspectStart = performance.now();
+            if (state.inspecting) {
+                const w = state.weaponId === 1 ? getPrimaryRifle() : (state.weaponId === 4 ? getSecondaryPistol() : WEAPONS[state.weaponId]);
+                el.inspectSkinTitle.textContent = w.skin;
+                el.inspectSkinWear.textContent = `${w.wear} • «Зацените скинчик!»`;
+                el.inspectBanner.classList.remove('hidden');
+                sfx.playKnifeSlash();
+            } else {
+                el.inspectBanner.classList.add('hidden');
+            }
+        }
+
+        function fireWeapon() {
+            if (!state.running || state.gameOver || state.reloading || state.buyMenuOpen || state.roundTransition) return;
+            if (state.hp <= 0) return;
+
+            const now = performance.now();
+            const w = state.weaponId === 1 ? getPrimaryRifle() : (state.weaponId === 4 ? getSecondaryPistol() : WEAPONS[state.weaponId]);
+            const a = state.ammo[state.weaponId];
+            if (!w || !a) return;
+            if (now - state.lastShotTime < w.fireRate) return;
+
+            if (w.id === 5) {
+                handlePlantOrDefuse(0.35);
+                state.lastShotTime = now;
+                return;
+            }
+
+            if (w.id !== 3) {
+                if (a.clip <= 0) {
+                    sfx.playDryFire();
+                    startReload();
+                    return;
+                }
+                a.clip--;
+            }
+
+            state.lastShotTime = now;
+            state.inspecting = false;
+            el.inspectBanner.classList.add('hidden');
+
+            const spread = w.id === 1
+                ? (state.playerSide === "CT" ? 7 : 13)
+                : (w.id === 4 ? (state.hasDeagle ? 5 : 8) : (state.scoped ? 1 : 22));
+            const aimX = state.mouseX + (Math.random() - 0.5) * spread;
+            const aimY = state.mouseY + (Math.random() - 0.5) * spread;
+            state.recoilOffsetY = Math.min(48, state.recoilOffsetY + w.recoilKick);
+
+            if (w.id === 1) {
+                sfx.playRifleShot();
+                state.muzzleFlash = 0.85;
+                state.screenShake = Math.max(state.screenShake, 5);
+            } else if (w.id === 4) {
+                if (state.hasDeagle) {
+                    sfx.playDeagleShot();
+                    state.muzzleFlash = 1.15;
+                    state.screenShake = Math.max(state.screenShake, 8);
+                } else {
+                    sfx.playPistolShot();
+                    state.muzzleFlash = 0.55;
+                    state.screenShake = Math.max(state.screenShake, 4);
+                }
+            } else if (w.id === 2) {
+                sfx.playAWPShot();
+                state.muzzleFlash = 1.3;
+                state.screenShake = Math.max(state.screenShake, 12);
+                state.scoped = false;
+                el.awpScopeOverlay.classList.add('hidden');
+            } else if (w.id === 3) {
+                sfx.playKnifeSlash();
+            }
+
+            if (w.id !== 3) {
+                state.tracers.push({
+                    x1: canvas.width * 0.72,
+                    y1: canvas.height * 0.84,
+                    x2: aimX,
+                    y2: aimY,
+                    life: 1.0,
+                    color: (w.id === 4 && state.hasDeagle) ? "#fb923c" : "#fde047"
+                });
+                state.casings.push({
+                    x: canvas.width * 0.74,
+                    y: canvas.height * 0.82,
+                    vx: 110 + Math.random() * 80,
+                    vy: -160 - Math.random() * 90,
+                    rot: Math.random() * Math.PI,
+                    life: 1.0
+                });
+            }
+
+            // Проверка попадания по врагам
+            let hitAny = false;
+            for (let i = state.enemies.length - 1; i >= 0; i--) {
+                const enemy = state.enemies[i];
+                if (enemy.hp <= 0) continue;
+
+                const bodyHalfW = 28;
+                const headY = enemy.y - 72;
+                const headR = 16;
+
+                if (w.id === 3) {
+                    const dist = Math.hypot(aimX - enemy.x, aimY - (enemy.y - 40));
+                    if (dist > 140) continue;
+                }
+
+                const distHead = Math.hypot(aimX - enemy.x, aimY - headY);
+                const inBody = Math.abs(aimX - enemy.x) <= bodyHalfW && aimY >= enemy.y - 62 && aimY <= enemy.y + 18;
+
+                if (distHead <= headR || inBody) {
+                    hitAny = true;
+                    const isHead = distHead <= headR;
+                    const dmg = Math.round(w.damage * (isHead ? w.headshotMult : 1));
+                    enemy.hp -= dmg;
+                    enemy.hitFlash = 0.25;
+
+                    if (isHead) {
+                        sfx.playHeadshotDing();
+                        addFloatingText(enemy.x, headY - 18, `HEADSHOT -${dmg}`, "#ef4444");
+                    } else {
+                        addFloatingText(enemy.x, enemy.y - 45, `-${dmg}`, "#facc15");
+                    }
+
+                    if (enemy.hp <= 0) {
+                        state.kills++;
+                        if (isHead) state.headshots++;
+                        const reward = w.id === 3 ? 1500 : (w.id === 2 ? 100 : 300);
+                        state.money = Math.min(16000, state.money + reward);
+                        pushKillFeed(state.playerName, enemy.name, w.name, isHead);
+                        addFloatingText(enemy.x, enemy.y - 88, `+$${reward}`, "#34d399");
+                    }
+                    break;
+                }
+            }
+
+            if (a.clip === 0 && w.id !== 3 && a.reserve > 0) {
+                startReload();
+            }
+            updateHUD();
+        }
+
+        function buyItem(itemKey) {
+            const rifle = getPrimaryRifle();
+            const pistol = getSecondaryPistol();
+
+            if (itemKey === 'ak') {
+                if (state.ownedWeapons[1]) {
+                    switchWeapon(1);
+                    showShopFeedback(`Взял ${rifle.name} в руки!`, true);
+                    return;
+                }
+                if (state.money < 2700) {
+                    sfx.playDryFire();
+                    showShopFeedback('Недостаточно денег ($2700)!', false);
+                    return;
+                }
+                state.money -= 2700;
+                state.ownedWeapons[1] = true;
+                state.ammo[1] = { clip: rifle.clipSize, reserve: rifle.reserveMax };
+                sfx.playReload();
+                switchWeapon(1);
+                showShopFeedback(`Куплена ${rifle.skin}!`, true);
+            } else if (itemKey === 'awp') {
+                if (state.ownedWeapons[2]) {
+                    switchWeapon(2);
+                    showShopFeedback('Взял AWP в руки!', true);
+                    return;
+                }
+                if (state.money < 4750) {
+                    sfx.playDryFire();
+                    showShopFeedback('Недостаточно денег ($4750)!', false);
+                    return;
+                }
+                state.money -= 4750;
+                state.ownedWeapons[2] = true;
+                state.ammo[2] = { clip: 5, reserve: 30 };
+                sfx.playReload();
+                switchWeapon(2);
+                showShopFeedback('Куплена AWP | История о драконе!', true);
+            } else if (itemKey === 'armor') {
+                if (state.armor >= 100) {
+                    showShopFeedback('У тебя уже полный бронежилет + шлем!', true);
+                    return;
+                }
+                if (state.money < 1000) {
+                    sfx.playDryFire();
+                    showShopFeedback('Не хватает $1000 на броню!', false);
+                    return;
+                }
+                state.money -= 1000;
+                state.armor = 100;
+                sfx.playReload();
+                showShopFeedback('Куплен бронежилет + шлем (100)!', true);
+            } else if (itemKey === 'supply') {
+                if (state.money < 650) {
+                    sfx.playDryFire();
+                    showShopFeedback('Нужно $650 на боекомплект!', false);
+                    return;
+                }
+                state.money -= 650;
+                state.ammo[1] = { clip: rifle.clipSize, reserve: rifle.reserveMax };
+                state.ammo[2] = { clip: 5, reserve: 30 };
+                state.ammo[4] = { clip: pistol.clipSize, reserve: pistol.reserveMax };
+                state.hp = Math.min(100, state.hp + 40);
+                sfx.playReload();
+                showShopFeedback('Патроны пополнены +40 HP!', true);
+            } else if (itemKey === 'deagle') {
+                if (state.hasDeagle) {
+                    switchWeapon(4);
+                    showShopFeedback('Взял Desert Eagle | Пламя в руки!', true);
+                    return;
+                }
+                if (state.money < 700) {
+                    sfx.playDryFire();
+                    showShopFeedback('Нужно $700 на Desert Eagle!', false);
+                    return;
+                }
+                state.money -= 700;
+                state.hasDeagle = true;
+                const deagleSpec = getSecondaryPistol();
+                state.ammo[4] = { clip: deagleSpec.clipSize, reserve: deagleSpec.reserveMax };
+                syncSideUI();
+                sfx.playReload();
+                switchWeapon(4);
+                showShopFeedback('Куплен Desert Eagle | Пламя! Повышенный урон!', true);
+            }
+            updateHUD();
+        }
+
+        function handlePlantOrDefuse(dt) {
+            if (!state.running || state.gameOver || state.roundTransition || state.hp <= 0) return;
+
+            if (state.playerSide === "T" && !state.bombPlanted) {
+                state.plantProgress += dt * 0.45;
+                if (state.plantProgress >= 1) {
+                    state.bombPlanted = true;
+                    state.bombTimer = 30;
+                    state.plantProgress = 0;
+                    state.money = Math.min(16000, state.money + 300);
+                    sfx.playBombBeep(1350);
+                    pushChat(state.playerName, "Бомба на плэнте A! Прикрывайте!", "text-amber-300 font-bold");
+                    updateHUD();
+                }
+            } else if (state.playerSide === "CT" && state.bombPlanted) {
+                state.plantProgress += dt * 0.42;
+                if (state.plantProgress >= 1) {
+                    state.plantProgress = 0;
+                    state.bombPlanted = false;
+                    pushChat(state.playerName, "Бомба разминирована! Красава!", "text-sky-300 font-bold");
+                    endRound("CT", "Бомба C4 успешно разминирована!");
+                }
+            }
+        }
+
+        // =========================================================================
+        // 8. ЛОГИКА РАУНДОВ И МАТЧА
+        // =========================================================================
+        function startRound(roundNumber) {
+            const rifle = getPrimaryRifle();
+            const pistol = getSecondaryPistol();
+
+            state.round = roundNumber;
+            state.roundTimer = 105;
+            state.roundTransition = false;
+            state.roundTransitionTimer = 0;
+            state.clutchResolvedForRound = false;
+            state.enemiesToSpawnInRound = 3;
+            state.spawnTimer = 0.35;
+            state.enemies = [];
+            state.tracers = [];
+            state.casings = [];
+            state.bombPlanted = false;
+            state.bombTimer = 30;
+            state.bombBeepAccum = 0;
+            state.plantProgress = 0;
+            state.reloading = false;
+            state.scoped = false;
+            state.hp = 100;
+
+            state.ammo[1] = { clip: rifle.clipSize, reserve: rifle.reserveMax };
+            state.ammo[2] = { clip: 5, reserve: 30 };
+            state.ammo[4] = { clip: pistol.clipSize, reserve: pistol.reserveMax };
+
+            el.awpScopeOverlay.classList.add('hidden');
+            el.roundBanner.classList.add('hidden');
+
+            spawnAlliesForRound();
+            spawnEnemy();
+            updateHUD();
+            pushChat("СИСТЕМА", `Раунд ${roundNumber}/${TOTAL_ROUNDS} (3 на 3)! Закуп на [B].`, "text-amber-300");
+        }
+
+        function endRound(winnerSide, reasonText) {
+            if (state.roundTransition || state.gameOver) return;
+            state.roundTransition = true;
+            state.roundTransitionTimer = 3.2;
+
+            const playerWonRound = winnerSide === state.playerSide;
+            if (winnerSide === "CT") state.ctScore++;
+            else state.tScore++;
+
+            const bonus = playerWonRound ? 3250 : 1900;
+            state.money = Math.min(16000, state.money + bonus);
+
+            el.roundBannerTitle.textContent = playerWonRound ? "РАУНД ЗА НАМИ!" : "РАУНД ПРОИГРАН";
+            el.roundBannerTitle.className = `text-2xl sm:text-3xl font-black uppercase tracking-wide mb-1 ${playerWonRound ? 'text-emerald-400' : 'text-rose-400'}`;
+            el.roundBannerSub.textContent = `${reasonText} (+$${bonus})`;
+            el.roundBanner.classList.remove('hidden');
+            updateHUD();
+        }
+
+        async function finishMatch() {
+            state.gameOver = true;
+            state.running = false;
+            el.topHud.classList.add('hidden');
+            el.bottomHud.classList.add('hidden');
+            el.roundBanner.classList.add('hidden');
+            el.awpScopeOverlay.classList.add('hidden');
+
+            const playerScore = state.playerSide === "T" ? state.tScore : state.ctScore;
+            const enemyScore = state.playerSide === "T" ? state.ctScore : state.tScore;
+            const won = playerScore >= enemyScore;
+            const eloDelta = won ? (28 + state.kills * 2) : Math.max(-18, -22 + state.kills);
+            state.playerElo = Math.max(0, state.playerElo + eloDelta);
+
+            const rankName = getRankByElo(state.playerElo);
+            const resultBadge = document.getElementById('matchResultBadge');
+            const finalScore = document.getElementById('matchFinalScore');
+            const statsSummary = document.getElementById('matchStatsSummary');
+            const newRankText = document.getElementById('matchNewRankText');
+
+            if (resultBadge) {
+                resultBadge.textContent = won ? "ПОБЕДА В МАТЧЕ!" : "ПОРАЖЕНИЕ В МАТЧЕ";
+                resultBadge.className = `inline-block px-3 py-1 rounded-full text-xs font-black uppercase mb-2 border ${won ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : 'bg-rose-500/20 text-rose-300 border-rose-400/40'}`;
+            }
+            if (finalScore) finalScore.textContent = `${playerScore} : ${enemyScore}`;
+            if (statsSummary) statsSummary.textContent = `Фраги: ${state.kills} • Хэдшоты: ${state.headshots} • ELO: ${eloDelta >= 0 ? '+' : ''}${eloDelta}`;
+            if (newRankText) newRankText.textContent = `Звание: ${rankName} (${state.playerElo} ELO)`;
+
+            // Сохранение прогресса в аккаунт
+            const nick = state.playerName.trim();
+            if (nick) {
+                const map = await syncAccountsStore();
+                const key = nick.toLowerCase();
+                if (map[key]) {
+                    map[key].elo = state.playerElo;
+                    map[key].updatedAt = Date.now();
+                    saveLocalAccounts(map);
+                    await pushCloudAccounts(map);
+                }
+            }
+
+            el.matchEndOverlay.classList.remove('hidden');
+        }
+
+        function startNewMatch() {
+            sfx.ensureContext();
+            const rawNick = (el.nicknameInput.value || "").trim() || "M3Z1K";
+            state.playerName = rawNick;
+            state.round = 1;
+            state.ctScore = 0;
+            state.tScore = 0;
+            state.kills = 0;
+            state.headshots = 0;
+            state.money = 800;
+            state.armor = 0;
+            state.ownedWeapons = { 1: false, 2: false, 3: true, 4: true, 5: true };
+            state.hasDeagle = false;
+            state.weaponId = 4;
+            state.gameOver = false;
+            state.running = true;
+
+            syncSideUI();
+            el.mainMenuOverlay.classList.add('hidden');
+            el.matchEndOverlay.classList.add('hidden');
+            el.topHud.classList.remove('hidden');
+            el.bottomHud.classList.remove('hidden');
+
+            el.chatBox.innerHTML = '';
+            pushChat("САНЁК_БРАТ", "Го рашить плэнт, я флешку кину!", "text-sky-300");
+            pushChat("Димон_Флешка", "Парни, если что я прикрою спину!", "text-emerald-300");
+
+            startRound(1);
+        }
+
+        // =========================================================================
+        // 9. ОБНОВЛЕНИЕ ФИЗИКИ И ИИ (СБАЛАНСИРОВАННАЯ СЛОЖНОСТЬ)
+        // =========================================================================
+        function update(dt, now) {
+            if (!state.running || state.gameOver) return;
+
+            state.recoilOffsetY = Math.max(0, state.recoilOffsetY - dt * 55);
+            state.muzzleFlash = Math.max(0, state.muzzleFlash - dt * 9);
+            state.screenShake = Math.max(0, state.screenShake - dt * 28);
+            state.flashBlindness = Math.max(0, state.flashBlindness - dt * 0.45);
+            state.damageFlash = Math.max(0, state.damageFlash - dt * 2.2);
+
+            el.flashOverlay.style.opacity = state.flashBlindness.toFixed(2);
+            el.damageOverlay.style.opacity = state.damageFlash.toFixed(2);
+
+            // Перезарядка
+            if (state.reloading) {
+                const w = state.weaponId === 1 ? getPrimaryRifle() : (state.weaponId === 4 ? getSecondaryPistol() : WEAPONS[state.weaponId]);
+                const a = state.ammo[state.weaponId];
+                if (now - state.reloadStart >= w.reloadTime) {
+                    const needed = w.clipSize - a.clip;
+                    const take = Math.min(needed, a.reserve);
+                    a.clip += take;
+                    a.reserve -= take;
+                    state.reloading = false;
+                    updateHUD();
+                }
+            }
+
+            // Автоматический огонь зажимом
+            const activeW = state.weaponId === 1 ? getPrimaryRifle() : (state.weaponId === 4 ? getSecondaryPistol() : WEAPONS[state.weaponId]);
+            if (state.mouseDown && activeW && activeW.auto && !state.reloading && !state.buyMenuOpen && !state.roundTransition) {
+                fireWeapon();
+            }
+
+            // Переход между раундами
+            if (state.roundTransition) {
+                state.roundTransitionTimer -= dt;
+                if (state.roundTransitionTimer <= 0) {
+                    if (state.ctScore >= ROUNDS_TO_WIN || state.tScore >= ROUNDS_TO_WIN || state.round >= TOTAL_ROUNDS) {
+                        finishMatch();
+                    } else {
+                        startRound(state.round + 1);
+                    }
+                }
+                return;
+            }
+
+            // Таймер раунда / бомбы
+            if (state.bombPlanted) {
+                state.bombTimer -= dt;
+                state.bombBeepAccum += dt;
+                const beepInterval = Math.max(0.18, state.bombTimer / 22);
+                if (state.bombBeepAccum >= beepInterval) {
+                    state.bombBeepAccum = 0;
+                    sfx.playBombBeep(state.bombTimer < 7 ? 1550 : 1120);
+                }
+                if (state.bombTimer <= 0) {
+                    endRound("T", "Бомба C4 взорвала плэнт A!");
+                    return;
+                }
+            } else {
+                state.roundTimer -= dt;
+                if (state.roundTimer <= 0) {
+                    endRound("CT", "Время раунда вышло!");
+                    return;
+                }
+            }
+
+            // Постепенный выход врагов
+            if (state.enemiesToSpawnInRound > 0) {
+                state.spawnTimer -= dt;
+                if (state.spawnTimer <= 0) {
+                    spawnEnemy();
+                    state.spawnTimer = 1.65;
+                }
+            }
+
+            // Союзники помогают постреливать и изредка кидают кривую флешку
+            for (const ally of state.allies) {
+                if (!ally.alive) continue;
+                ally.shootCooldown -= dt;
+                if (ally.shootCooldown <= 0) {
+                    ally.shootCooldown = 2.4 + Math.random() * 1.8;
+                    const livingEnemy = state.enemies.find(e => e.hp > 0);
+                    if (livingEnemy && Math.random() < 0.42) {
+                        const dmg = 24;
+                        livingEnemy.hp -= dmg;
+                        livingEnemy.hitFlash = 0.2;
+                        addFloatingText(livingEnemy.x, livingEnemy.y - 50, `-${dmg}`, "#38bdf8");
+                        if (livingEnemy.hp <= 0) {
+                            pushKillFeed(ally.name, livingEnemy.name, "AK-47", false);
+                        }
+                    } else if (Math.random() < 0.08 && state.flashBlindness <= 0.05) {
+                        state.flashBlindness = 0.72;
+                        sfx.playFlashbang();
+                        pushChat("Димон_Флешка", "ОЙ БРАТАН, ФЛЕШКА ОТ СТЕНЫ ОТСКОЧИЛА!", "text-amber-300");
+                    }
+                }
+            }
+
+            // Поведение и стрельба ботов (золотая середина по сложности)
+            let aliveEnemiesCount = 0;
+            for (const enemy of state.enemies) {
+                if (enemy.hp <= 0) continue;
+                aliveEnemiesCount++;
+                enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+
+                if (Math.abs(enemy.x - enemy.targetX) < 12) {
+                    enemy.targetX = canvas.width * (0.18 + Math.random() * 0.64);
+                } else {
+                    enemy.x += Math.sign(enemy.targetX - enemy.x) * enemy.speed * dt;
+                }
+
+                enemy.attackTimer -= dt;
+                if (enemy.attackTimer <= 0) {
+                    enemy.attackTimer = 1.25 + Math.random() * 0.85;
+                    state.tracers.push({
+                        x1: enemy.x,
+                        y1: enemy.y - 45,
+                        x2: canvas.width * 0.5 + (Math.random() - 0.5) * 140,
+                        y2: canvas.height * 0.78,
+                        life: 0.7,
+                        color: "#f87171"
+                    });
+
+                    // Сбалансированный шанс попадания (46%) и умеренный урон
+                    if (state.hp > 0 && Math.random() < 0.46) {
+                        const isEnemyHeadshot = Math.random() < 0.14;
+                        let rawDmg = isEnemyHeadshot ? 26 : 13;
+                        if (state.armor > 0) {
+                            const absorbed = Math.min(state.armor, Math.ceil(rawDmg * 0.45));
+                            state.armor -= absorbed;
+                            rawDmg = Math.max(4, rawDmg - Math.floor(absorbed * 0.75));
+                        }
+                        state.hp = Math.max(0, state.hp - rawDmg);
+                        state.damageFlash = 0.65;
+                        state.screenShake = Math.max(state.screenShake, 6);
+
+                        if (state.hp <= 0) {
+                            pushKillFeed(enemy.name, state.playerName, "M4A1-S", isEnemyHeadshot);
+                            updateHUD();
+                            // Запускаем клатч 50 на 50 от союзников!
+                            resolveAllyClutch5050();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // Проверка зачистки всех врагов
+            if (aliveEnemiesCount === 0 && state.enemiesToSpawnInRound === 0) {
+                endRound(state.playerSide, "Все противники ликвидированы!");
+                return;
+            }
+
+            // Обновление трассеров, гильз и всплывающего текста
+            state.tracers.forEach(t => t.life -= dt * 5.5);
+            state.tracers = state.tracers.filter(t => t.life > 0);
+
+            state.casings.forEach(c => {
+                c.x += c.vx * dt;
+                c.y += c.vy * dt;
+                c.vy += 680 * dt;
+                c.rot += 11 * dt;
+                c.life -= dt * 1.6;
+            });
+            state.casings = state.casings.filter(c => c.life > 0);
+
+            state.floatingTexts.forEach(ft => {
+                ft.y -= 38 * dt;
+                ft.life -= dt * 1.1;
+            });
+            state.floatingTexts = state.floatingTexts.filter(ft => ft.life > 0);
+
+            updateHUD();
+        }
+
+        // =========================================================================
+        // 10. ОТРИСОВКА КАРТЫ MIRAGE, БОЙЦОВ И ОРУЖИЯ В РУКАХ
+        // =========================================================================
+        function drawMapBackground(w, h) {
+            // Небо Mirage
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.58);
+            skyGrad.addColorStop(0, "#1d4ed8");
+            skyGrad.addColorStop(0.55, "#60a5fa");
+            skyGrad.addColorStop(1, "#fde68a");
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, w, h * 0.6);
+
+            // Песчаные стены и арки Mirage (плэнт A)
+            ctx.fillStyle = "#d6b382";
+            ctx.fillRect(0, h * 0.25, w * 0.22, h * 0.36);
+            ctx.fillRect(w * 0.78, h * 0.22, w * 0.22, h * 0.39);
+
+            // Дворец (Palace) слева и КТ-спавн справа
+            ctx.fillStyle = "#b8905c";
+            ctx.fillRect(w * 0.04, h * 0.34, w * 0.14, h * 0.26);
+            ctx.fillStyle = "#3b2f2f";
+            ctx.fillRect(w * 0.06, h * 0.39, w * 0.10, h * 0.21);
+
+            // Арка в центре
+            ctx.fillStyle = "#c9a26d";
+            ctx.fillRect(w * 0.28, h * 0.31, w * 0.44, h * 0.29);
+            ctx.fillStyle = "#8c683e";
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.46, w * 0.07, Math.PI, 0);
+            ctx.lineTo(w * 0.57, h * 0.6);
+            ctx.lineTo(w * 0.43, h * 0.6);
+            ctx.closePath();
+            ctx.fill();
+
+            // Земля (песок / плитка плэнта A)
+            const groundGrad = ctx.createLinearGradient(0, h * 0.58, 0, h);
+            groundGrad.addColorStop(0, "#cfa972");
+            groundGrad.addColorStop(1, "#8c6b43");
+            ctx.fillStyle = groundGrad;
+            ctx.fillRect(0, h * 0.58, w, h * 0.42);
+
+            // Разметка плэнта A
+            ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+            ctx.lineWidth = 4;
+            ctx.strokeRect(w * 0.34, h * 0.61, w * 0.32, h * 0.14);
+            ctx.fillStyle = "rgba(239, 68, 68, 0.35)";
+            ctx.font = "900 28px Inter, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("A", w * 0.5, h * 0.695);
+
+            // Ящики укрытия (Tetris / Triple Box)
+            ctx.fillStyle = "#9a3412";
+            ctx.strokeStyle = "#431407";
+            ctx.lineWidth = 2;
+            ctx.fillRect(w * 0.18, h * 0.51, 74, 62);
+            ctx.strokeRect(w * 0.18, h * 0.51, 74, 62);
+
+            ctx.fillStyle = "#b45309";
+            ctx.fillRect(w * 0.72, h * 0.50, 82, 66);
+            ctx.strokeRect(w * 0.72, h * 0.50, 82, 66);
+        }
+
+        function drawCharacter(x, y, isEnemy, name, hp, maxHp, hitFlash = 0) {
+            ctx.save();
+            ctx.translate(x, y);
+
+            // Тень
+            ctx.fillStyle = "rgba(0,0,0,0.35)";
+            ctx.beginPath();
+            ctx.ellipse(0, 18, 26, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            const enemyIsCT = state.playerSide === "T";
+            const suitColor = isEnemy
+                ? (enemyIsCT ? "#1e3a8a" : "#78350f")
+                : (state.playerSide === "CT" ? "#1d4ed8" : "#92400e");
+
+            // Тело
+            ctx.fillStyle = hitFlash > 0 ? "#ffffff" : suitColor;
+            ctx.strokeStyle = "#090d16";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-18, -56, 36, 56, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            // Разгрузка
+            ctx.fillStyle = "#1f2937";
+            ctx.fillRect(-13, -48, 26, 32);
+
+            // Голова
+            ctx.fillStyle = hitFlash > 0 ? "#fecaca" : "#f1c27d";
+            ctx.beginPath();
+            ctx.arc(0, -72, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Шлем или бандана
+            ctx.fillStyle = isEnemy ? "#ef4444" : "#38bdf8";
+            ctx.beginPath();
+            ctx.arc(0, -75, 14.5, Math.PI, 0);
+            ctx.fill();
+
+            // Ник и полоска HP
+            ctx.font = "800 12px Inter, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = isEnemy ? "#fca5a5" : "#bae6fd";
+            ctx.fillText(name, 0, -104);
+
+            const barW = 48;
+            ctx.fillStyle = "rgba(0,0,0,0.65)";
+            ctx.fillRect(-barW / 2, -98, barW, 6);
+            ctx.fillStyle = isEnemy ? "#ef4444" : "#22c55e";
+            ctx.fillRect(-barW / 2, -98, barW * Math.max(0, hp / maxHp), 6);
+
+            ctx.restore();
+        }
+
+        function drawFirstPersonWeapon(w, h) {
+            if (state.scoped || state.hp <= 0) return;
+            const wId = state.weaponId;
+            const kickY = state.recoilOffsetY * 1.1;
+            const inspectAngle = state.inspecting ? Math.sin(performance.now() * 0.006) * 0.35 : 0;
+
+            ctx.save();
+            ctx.translate(w * 0.76, h * 0.86 + kickY);
+            ctx.rotate(inspectAngle);
+
+            if (wId === 1) {
+                // AK-47 | Азимов или M4A1-S
+                if (state.playerSide === "CT") {
+                    ctx.fillStyle = "#f8fafc";
+                    ctx.strokeStyle = "#0f172a";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.roundRect(-145, -22, 195, 32, 8);
+                    ctx.fill();
+                    ctx.stroke();
+                    // Глушитель
+                    ctx.fillStyle = "#1e293b";
+                    ctx.fillRect(-215, -16, 72, 18);
+                } else {
+                    ctx.fillStyle = "#f97316";
+                    ctx.strokeStyle = "#0f172a";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.roundRect(-155, -24, 210, 34, 8);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(-110, -20, 65, 24);
+                    // Магазин
+                    ctx.fillStyle = "#1e293b";
+                    ctx.beginPath();
+                    ctx.moveTo(-45, 10);
+                    ctx.lineTo(-65, 72);
+                    ctx.lineTo(-32, 74);
+                    ctx.lineTo(-16, 10);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+            } else if (wId === 2) {
+                // AWP | История о драконе
+                ctx.fillStyle = "#eab308";
+                ctx.strokeStyle = "#0f172a";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.roundRect(-210, -22, 270, 32, 8);
+                ctx.fill();
+                ctx.stroke();
+                // Прицел
+                ctx.fillStyle = "#111827";
+                ctx.fillRect(-125, -46, 115, 20);
+            } else if (wId === 3) {
+                // Керамбит | Градиент
+                const grad = ctx.createLinearGradient(-90, -40, 20, 20);
+                grad.addColorStop(0, "#ec4899");
+                grad.addColorStop(0.5, "#f59e0b");
+                grad.addColorStop(1, "#8b5cf6");
+                ctx.fillStyle = grad;
+                ctx.strokeStyle = "#090d16";
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.quadraticCurveTo(-75, -55, -115, -15);
+                ctx.quadraticCurveTo(-65, -15, -15, 14);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+            } else if (wId === 4) {
+                if (state.hasDeagle) {
+                    // Desert Eagle | Пламя
+                    ctx.fillStyle = "#cbd5e1";
+                    ctx.strokeStyle = "#0f172a";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.roundRect(-86, -22, 146, 36, 7);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // Пламя на стволе
+                    ctx.fillStyle = "#f97316";
+                    ctx.beginPath();
+                    ctx.moveTo(-82, -13);
+                    ctx.lineTo(-22, -17);
+                    ctx.lineTo(-36, -5);
+                    ctx.lineTo(-10, -9);
+                    ctx.lineTo(-28, 7);
+                    ctx.lineTo(-82, 5);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = "#facc15";
+                    ctx.fillRect(-79, -8, 38, 8);
+
+                    // Рукоять дигла
+                    ctx.fillStyle = "#111827";
+                    ctx.beginPath();
+                    ctx.moveTo(-14, 14);
+                    ctx.lineTo(-30, 76);
+                    ctx.lineTo(4, 80);
+                    ctx.lineTo(18, 14);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    if (state.muzzleFlash > 0.1) {
+                        ctx.save();
+                        ctx.translate(-96, -4);
+                        ctx.fillStyle = `rgba(251, 146, 60, ${state.muzzleFlash})`;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, 28 * state.muzzleFlash, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    }
+                } else {
+                    // Стандартный пистолет
+                    ctx.fillStyle = "#1e293b";
+                    ctx.strokeStyle = "#090d16";
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.roundRect(-58, -14, 108, 26, 6);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.fillStyle = "#38bdf8";
+                    ctx.fillRect(-36, -8, 52, 10);
+
+                    ctx.fillStyle = "#0f172a";
+                    ctx.beginPath();
+                    ctx.moveTo(-18, 12);
+                    ctx.lineTo(-32, 66);
+                    ctx.lineTo(-4, 70);
+                    ctx.lineTo(8, 12);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                }
+            } else if (wId === 5) {
+                // C4
+                ctx.fillStyle = "#374151";
+                ctx.strokeStyle = "#090d16";
+                ctx.lineWidth = 3;
+                ctx.fillRect(-70, -28, 110, 62);
+                ctx.strokeRect(-70, -28, 110, 62);
+                ctx.fillStyle = "#10b981";
+                ctx.fillRect(-45, -16, 60, 22);
+                ctx.fillStyle = "#052e16";
+                ctx.font = "900 12px monospace";
+                ctx.fillText("7355608", -15, -1);
+            }
+
+            ctx.restore();
+        }
+
+        function drawCrosshair() {
+            if (!state.running || state.buyMenuOpen) return;
+            const x = state.mouseX;
+            const y = state.mouseY - state.recoilOffsetY * 0.45;
+            const gap = 5 + state.recoilOffsetY * 0.25;
+            const len = 9;
+
+            ctx.save();
+            ctx.strokeStyle = "#22c55e";
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(x - gap - len, y);
+            ctx.lineTo(x - gap, y);
+            ctx.moveTo(x + gap, y);
+            ctx.lineTo(x + gap + len, y);
+            ctx.moveTo(x, y - gap - len);
+            ctx.lineTo(x, y - gap);
+            ctx.moveTo(x, y + gap);
+            ctx.lineTo(x, y + gap + len);
+            ctx.stroke();
+
+            ctx.fillStyle = "#4ade80";
+            ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+            ctx.restore();
+        }
+
+        function render() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.save();
+
+            if (state.screenShake > 0.2) {
+                const sx = (Math.random() - 0.5) * state.screenShake;
+                const sy = (Math.random() - 0.5) * state.screenShake;
+                ctx.translate(sx, sy);
+            }
+
+            drawMapBackground(w, h);
+
+            // Отрисовка союзников
+            for (const ally of state.allies) {
+                if (ally.alive) {
+                    drawCharacter(ally.x, ally.y, false, ally.name, ally.hp, 100, 0);
+                }
+            }
+
+            // Отрисовка врагов
+            for (const enemy of state.enemies) {
+                if (enemy.hp > 0) {
+                    drawCharacter(enemy.x, enemy.y, true, enemy.name, enemy.hp, enemy.maxHp, enemy.hitFlash);
+                }
+            }
+
+            // Трассеры пуль
+            for (const t of state.tracers) {
+                ctx.strokeStyle = t.color;
+                ctx.globalAlpha = Math.max(0, t.life);
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(t.x1, t.y1);
+                ctx.lineTo(t.x2, t.y2);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+
+            // Вылетающие гильзы
+            ctx.fillStyle = "#fbbf24";
+            for (const c of state.casings) {
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.rotate(c.rot);
+                ctx.fillRect(-4, -2, 8, 4);
+                ctx.restore();
+            }
+
+            // Оружие от первого лица
+            drawFirstPersonWeapon(w, h);
+
+            // Всплывающий урон и награды
+            for (const ft of state.floatingTexts) {
+                ctx.globalAlpha = Math.max(0, ft.life);
+                ctx.font = "900 16px Inter, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillStyle = ft.color;
+                ctx.fillText(ft.text, ft.x, ft.y);
+            }
+            ctx.globalAlpha = 1;
+
+            // Прогресс плента / дефьюза
+            if (state.plantProgress > 0.02) {
+                const bw = 220;
+                ctx.fillStyle = "rgba(0,0,0,0.75)";
+                ctx.fillRect(w / 2 - bw / 2, h * 0.42, bw, 14);
+                ctx.fillStyle = state.playerSide === "T" ? "#f59e0b" : "#38bdf8";
+                ctx.fillRect(w / 2 - bw / 2, h * 0.42, bw * Math.min(1, state.plantProgress), 14);
+            }
+
+            drawCrosshair();
+            ctx.restore();
+        }
+
+        // =========================================================================
+        // 11. УПРАВЛЕНИЕ АККАУНТАМИ В МЕНЮ И СОБЫТИЯ
+        // =========================================================================
+        async function refreshSavedAccountsDropdown() {
+            const map = await syncAccountsStore();
+            const keys = Object.keys(map);
+            el.savedAccountsSelect.innerHTML = `<option value="">Аккаунты (${keys.length})</option>`;
+            keys.forEach(k => {
+                const acc = map[k];
+                const opt = document.createElement('option');
+                opt.value = acc.name;
+                opt.textContent = `${acc.name} (${getRankByElo(acc.elo || 0)})`;
+                el.savedAccountsSelect.appendChild(opt);
+            });
+        }
+
+        async function handleAccountLoginOrCreate() {
+            const nick = (el.nicknameInput.value || "").trim();
+            const pass = (el.passwordInput.value || "").trim();
+
+            if (nick.length < 2) {
+                el.accountStatusMsg.textContent = "Введи никнейм минимум из 2 символов!";
+                el.accountStatusMsg.className = "text-[11px] font-bold text-rose-400";
+                return;
+            }
+            if (pass.length < 3) {
+                el.accountStatusMsg.textContent = "Придумай пароль минимум из 3 символов!";
+                el.accountStatusMsg.className = "text-[11px] font-bold text-rose-400";
+                return;
+            }
+
+            el.accountStatusMsg.textContent = "Синхронизация профиля...";
+            const map = await syncAccountsStore();
+            const key = nick.toLowerCase();
+
+            if (map[key]) {
+                if (map[key].password !== pass) {
+                    el.accountStatusMsg.textContent = "Этот ник занят! Неверный пароль от аккаунта.";
+                    el.accountStatusMsg.className = "text-[11px] font-bold text-rose-400";
+                    return;
+                }
+                state.playerName = map[key].name;
+                state.playerElo = map[key].elo || 0;
+                el.profileRankBadge.textContent = `${getRankByElo(state.playerElo)} • ${state.playerElo} ELO`;
+                el.accountStatusMsg.textContent = `С возвращением, ${state.playerName}! Звание загружено.`;
+                el.accountStatusMsg.className = "text-[11px] font-bold text-emerald-300";
+            } else {
+                map[key] = {
+                    name: nick,
+                    password: pass,
+                    elo: 0,
+                    updatedAt: Date.now()
+                };
+                saveLocalAccounts(map);
+                const pushed = await pushCloudAccounts(map);
+                state.playerName = nick;
+                state.playerElo = 0;
+                el.profileRankBadge.textContent = `${getRankByElo(0)} • 0 ELO`;
+                el.accountStatusMsg.textContent = pushed
+                    ? `Аккаунт ${nick} создан и сохранён в облаке!`
+                    : `Аккаунт ${nick} создан (локальное сохранение).`;
+                el.accountStatusMsg.className = "text-[11px] font-bold text-emerald-300";
+                refreshSavedAccountsDropdown();
+            }
+        }
+
+        function setSideSelection(side) {
+            state.playerSide = side;
+            if (side === "T") {
+                el.chooseSideTBtn.className = "p-3 rounded-2xl border-2 border-amber-400 bg-amber-500/20 text-left transition cursor-pointer";
+                el.chooseSideCTBtn.className = "p-3 rounded-2xl border border-white/15 bg-black/45 hover:bg-white/10 text-left transition cursor-pointer";
+            } else {
+                el.chooseSideCTBtn.className = "p-3 rounded-2xl border-2 border-sky-400 bg-sky-500/20 text-left transition cursor-pointer";
+                el.chooseSideTBtn.className = "p-3 rounded-2xl border border-white/15 bg-black/45 hover:bg-white/10 text-left transition cursor-pointer";
+            }
+            syncSideUI();
+        }
+
+        function toggleBuyMenu(forceOpen) {
+            if (!state.running || state.gameOver) return;
+            state.buyMenuOpen = typeof forceOpen === 'boolean' ? forceOpen : !state.buyMenuOpen;
+            if (state.buyMenuOpen) {
+                state.mouseDown = false;
+                state.scoped = false;
+                el.awpScopeOverlay.classList.add('hidden');
+                updateShopUI();
+                el.buyMenuModal.classList.remove('hidden');
+            } else {
+                el.buyMenuModal.classList.add('hidden');
+            }
+        }
+
+        // Привязка обработчиков UI
+        el.loginAccountBtn.addEventListener('click', handleAccountLoginOrCreate);
+        el.savedAccountsSelect.addEventListener('change', (e) => {
+            if (e.target.value) {
+                el.nicknameInput.value = e.target.value;
+                el.accountStatusMsg.textContent = `Выбран профиль ${e.target.value}. Введи пароль и нажми «Войти».`;
+            }
+        });
+        el.chooseSideTBtn.addEventListener('click', () => setSideSelection("T"));
+        el.chooseSideCTBtn.addEventListener('click', () => setSideSelection("CT"));
+        el.startGameBtn.addEventListener('click', startNewMatch);
+        el.playAgainBtn.addEventListener('click', startNewMatch);
+        el.openShopHudBtn.addEventListener('click', () => toggleBuyMenu(true));
+        el.closeShopBtn.addEventListener('click', () => toggleBuyMenu(false));
+
+        el.buyAKBtn.addEventListener('click', () => buyItem('ak'));
+        el.buyAWPBtn.addEventListener('click', () => buyItem('awp'));
+        el.buyArmorBtn.addEventListener('click', () => buyItem('armor'));
+        el.buySupplyBtn.addEventListener('click', () => buyItem('supply'));
+        el.buyDeagleBtn.addEventListener('click', () => buyItem('deagle'));
+
+        [1, 2, 3, 4, 5].forEach(num => {
+            const slotBtn = document.getElementById(`slot${num}`);
+            if (slotBtn) slotBtn.addEventListener('click', () => switchWeapon(num));
+        });
+        el.mobileReloadBtn.addEventListener('click', startReload);
+        el.mobilePlantBtn.addEventListener('click', () => handlePlantOrDefuse(0.65));
+
+        // Мышь и тач
+        window.addEventListener('mousemove', (e) => {
+            state.mouseX = e.clientX;
+            state.mouseY = e.clientY;
+        });
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0) {
+                state.mouseDown = true;
+                fireWeapon();
+            } else if (e.button === 2 && state.weaponId === 2 && state.running && !state.buyMenuOpen) {
+                state.scoped = !state.scoped;
+                el.awpScopeOverlay.classList.toggle('hidden', !state.scoped);
+            }
+        });
+        window.addEventListener('mouseup', () => {
+            state.mouseDown = false;
+        });
+        canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 0) {
+                const t = e.touches[0];
+                state.mouseX = t.clientX;
+                state.mouseY = t.clientY;
+                state.mouseDown = true;
+                fireWeapon();
+            }
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (e.touches.length > 0) {
+                const t = e.touches[0];
+                state.mouseX = t.clientX;
+                state.mouseY = t.clientY;
+            }
+        }, { passive: true });
+        canvas.addEventListener('touchend', () => {
+            state.mouseDown = false;
+        });
+
+        // Клавиатура
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
+            const code = e.code;
+            if (code === 'Digit1') switchWeapon(1);
+            else if (code === 'Digit2') switchWeapon(2);
+            else if (code === 'Digit3') switchWeapon(3);
+            else if (code === 'Digit4') switchWeapon(4);
+            else if (code === 'Digit5') switchWeapon(5);
+            else if (code === 'KeyR') startReload();
+            else if (code === 'KeyF') inspectWeapon();
+            else if (code === 'KeyB') toggleBuyMenu();
+            else if (code === 'Escape' && state.buyMenuOpen) toggleBuyMenu(false);
+            else if (code === 'KeyE') handlePlantOrDefuse(0.35);
+        });
+
+        // Адаптивный размер холста
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        // Игровой цикл
+        let lastFrameTime = performance.now();
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+            lastFrameTime = now;
+            update(dt, now);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.onload = function () {
+            resizeCanvas();
+            refreshSavedAccountsDropdown();
+            requestAnimationFrame(gameLoop);
+        };
+    })();
+    </script>
+</body>
+</html>
